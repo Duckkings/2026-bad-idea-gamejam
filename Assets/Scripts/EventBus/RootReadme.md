@@ -29,20 +29,20 @@
 ### 核心职责
 
 1. **单例管理**：`RootTickRunner` 作为全局唯一实例，使用 `DontDestroyOnLoad` 确保跨场景存在。其他脚本通过 `RootTickRunner.Instance` 获取引用。
-2. **基础模块初始化**：在 `Awake()` 中调用 `DataEntityRuntimeLoader.Initialize()` 加载数据表，再获取或添加 `EventBus` 组件并通过 `eventBus.Init(DataEntityRuntimeLoader)` 初始化事件表和标签。
+2. **基础模块初始化**：在 `Awake()` 中调用 `DataEntityRuntimeLoader.Initialize()` 加载数据表，再获取或添加 `EventBus` 组件，创建 `IDataTableRuntime` 适配器后通过 `eventBus.Init(dataRuntime)` 初始化事件表和标签。
 3. **读取模块表**：调用 `LoadSystemInitOrder()` 从 `systemInitOrder` 表读取业务模块的初始化顺序、Tick 类型，并构建内部 `Dictionary` 保存。
 4. **注册与初始化模块**：提供 `RegisterModule(ISystemModule module)` 接口供业务模块在自身 `Start()` 中注册。只有当表中定义的所有模块都注册完成后，才会按顺序调用各模块的 `Init()`。
 5. **调度 Tick**：在 `Update()` 和 `LateUpdate()` 中遍历模块列表，分别执行 `ticktype=0` 和 `ticktype=1` 的模块的 `Tick()`。默认 Tick 顺序与初始化顺序一致，可根据需要扩展更多阶段或单独的 Tick 顺序表。
 6. **日志输出**：在基础模块初始化、每个业务模块初始化完成及所有模块初始化完成时分别输出日志，便于调试启动流程。
 
-7. **服务字典与跨模块引用**：RootTickRunner 维护一个以字符串为键的服务字典，用于存放基础服务（如数据库与事件总线）及业务模块实例。业务模块可以通过 `GetService<T>(name)` 根据名称获取其他模块或服务的引用，实现系统间解耦调用。
+7. **服务字典与跨模块引用**：RootTickRunner 维护一个以字符串为键的服务字典，用于存放基础服务（如 `IDataTableRuntime` 数据接口与事件总线）及业务模块实例。业务模块可以通过 `GetService<T>(name)` 根据名称获取其他模块或服务的引用，实现系统间解耦调用。
 
 ### 生命周期流程
 
 1. **Awake 阶段**
    - 检查并设置 `RootTickRunner` 单例，调用 `DontDestroyOnLoad`。
    - 调用 `DataEntityRuntimeLoader.Initialize()` 初始化运行时数据表【55977470532208†L306-L317】。
-   - 获取或添加 `EventBus` 组件，配置相关字段后调用 `eventBus.Init(DataEntityRuntimeLoader)`。
+   - 获取或添加 `EventBus` 组件，配置相关字段后创建 `IDataTableRuntime` 适配器并调用 `eventBus.Init(dataRuntime)`。
    - 调用 `LoadSystemInitOrder()` 读取 `systemInitOrder` 表并构建模块字典。
    - 打印基础模块初始化完成日志。
 
@@ -50,7 +50,7 @@
    - 每个业务模块实现 `ISystemModule` 接口，在其 `Start()` 中调用 `RootTickRunner.Instance.RegisterModule(this)` 注册。
    - `RegisterModule()` 会将模块与表中定义匹配并记录注册状态；当发现所有模块都已注册完成时，立即触发 `InitAllModules()`。
 
-   - **服务注入**：注册时 RootTickRunner 会自动将该模块以其名称加入服务字典。基础服务（数据库和事件总线）也会在初始化时注入。例如，可以通过 `RootTickRunner.Instance.GetService<EventBus>("eventbus")` 获取事件总线实例，通过 `GetService<BattleSystem>("battlesystem")` 获取其它业务模块实例。
+   - **服务注入**：注册时 RootTickRunner 会自动将该模块以其名称加入服务字典。基础服务（`IDataTableRuntime` 数据接口和事件总线）也会在初始化时注入。例如，可以通过 `RootTickRunner.Instance.GetService<EventBus>("eventbus")` 获取事件总线实例，通过 `RootTickRunner.Instance.GetService<IDataTableRuntime>("database")` 获取数据接口，通过 `GetService<BattleSystem>("battlesystem")` 获取其它业务模块实例。
 
 3. **Init 阶段**
    - `InitAllModules()` 根据表中 `id` 顺序调用每个模块的 `Init(RootTickRunner root, EventBus bus)` 方法。
@@ -111,6 +111,7 @@ public class BattleSystem : MonoBehaviour, ISystemModule
   var root   = RootTickRunner.Instance;
   var audio  = root.GetService<AudioSystem>("audiosystem");
   var bus    = root.GetService<EventBus>("eventbus");
+  var db     = root.GetService<IDataTableRuntime>("database");
   if (audio != null)
   {
       // 调用其他模块的方法

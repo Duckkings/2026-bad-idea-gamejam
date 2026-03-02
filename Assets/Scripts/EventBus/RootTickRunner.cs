@@ -54,9 +54,9 @@ namespace GameFramework
 
         // 事件总线实例
         private EventBus eventBus;
+        private IDataTableRuntime dataRuntime;
 
         // 标记初始化完成的状态
-        private bool baseInitialised = false;
         private bool modulesInitialised = false;
 
         /// <summary>
@@ -112,6 +112,7 @@ namespace GameFramework
         {
             // 初始化运行时数据表系统。该调用必须在读取数据前执行【55977470532208†L306-L317】。
             DataEntityRuntimeLoader.Initialize();
+            dataRuntime = new DataEntityRuntimeAdapter();
 
             // 获取或添加 EventBus 组件
             eventBus = GetComponent<EventBus>();
@@ -121,17 +122,16 @@ namespace GameFramework
             }
 
             // 调用 EventBus.Init() 从数据库加载事件和标签定义。需要先配置 eventTableTemplateName 等字段。
-            eventBus.Init(DataEntityRuntimeLoader);
+            eventBus.Init(dataRuntime);
 
             // 将基础服务注入服务字典，供其它模块引用。
             // 使用简单的字符串键表示服务类型。
             RegisterService("eventbus", eventBus);
-            RegisterService("database", DataEntityRuntimeLoader);
+            RegisterService("database", dataRuntime);
 
             // 读取 systemInitOrder 表，构建模块表
             LoadSystemInitOrder();
 
-            baseInitialised = true;
             Debug.Log("[RootTickRunner] 基础模块初始化完成");
         }
 
@@ -140,7 +140,16 @@ namespace GameFramework
         /// </summary>
         private void LoadSystemInitOrder()
         {
-            var schema = DataEntityRuntimeLoader.GetSchema("systemInitOrder");
+            EventBusTableSchema schema;
+            try
+            {
+                schema = dataRuntime.GetSchema("systemInitOrder");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[RootTickRunner] 读取 systemInitOrder 失败: {ex.Message}");
+                return;
+            }
             if (schema == null || schema.instances == null)
             {
                 Debug.LogError("[RootTickRunner] 未找到 systemInitOrder 表或表内没有实例");

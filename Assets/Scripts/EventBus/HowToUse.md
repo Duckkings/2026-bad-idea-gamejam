@@ -267,7 +267,7 @@ eventBus.PublishEvent(transform, "Player.CustomEvent", null);
 `RootTickRunner` 内部维护了服务字典，默认会注册：
 
 - `eventbus`
-- `database`
+- `database`（类型为 `IDataTableRuntime`）
 - 每个成功注册的业务模块，键名就是模块自己的 `Name`
 
 示例：
@@ -275,6 +275,7 @@ eventBus.PublishEvent(transform, "Player.CustomEvent", null);
 ```csharp
 var root = RootTickRunner.Instance;
 var eventBus = root.GetService<EventBus>("eventbus");
+var dbRuntime = root.GetService<IDataTableRuntime>("database");
 var playerSystem = root.GetService<PlayerSystem>("playersystem");
 ```
 

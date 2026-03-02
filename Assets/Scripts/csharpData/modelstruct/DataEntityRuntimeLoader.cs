@@ -671,23 +671,23 @@ OrdinalIgnoreCase))
 
     private class ManifestRecord
     {
-        public string template;
-        public string path;
+        public string template { get; set; }
+        public string path { get; set; }
     }
 
     private class RawTableSchema
     {
-        public string name;
-        public string indexField;
-        public List<ParamDef> parameters;
-        public List<RawInstance> instances;
+        public string name { get; set; }
+        public string indexField { get; set; }
+        public List<ParamDef> parameters { get; set; }
+        public List<RawInstance> instances { get; set; }
     }
 
     private class RawInstance
     {
-        public int id;
-        public string name;
-        public JObject payload;
+        public int id { get; set; }
+        public string name { get; set; }
+        public JObject payload { get; set; }
 
         public Dictionary<string, object> ToDictionary()
         {

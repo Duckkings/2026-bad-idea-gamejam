@@ -57,10 +57,10 @@
 2. `DontDestroyOnLoad(gameObject)`
 3. 调用 `DataEntityRuntimeLoader.Initialize()`
 4. 获取同物体上的 `EventBus`，没有就自动 `AddComponent<EventBus>()`
-5. 调用 `eventBus.Init(DataEntityRuntimeLoader)`
+5. 创建 `IDataTableRuntime` 适配器并调用 `eventBus.Init(dataRuntime)`
 6. 注册两个基础服务：
    - `"eventbus"`
-   - `"database"`
+   - `"database"`（`IDataTableRuntime`，由 `DataEntityRuntimeAdapter` 包装底层 `DataEntityRuntimeLoader`）
 7. 读取 `systemInitOrder`
 
 ### Module Flow
@@ -194,13 +194,14 @@ RootTickRunner.Instance.RegisterModule(this);
 
 ```csharp
 var bus = RootTickRunner.Instance.GetService<EventBus>("eventbus");
+var db = RootTickRunner.Instance.GetService<IDataTableRuntime>("database");
 var other = RootTickRunner.Instance.GetService<OtherSystem>("othersystem");
 ```
 
 默认服务名：
 
 - `"eventbus"`
-- `"database"`
+- `"database"`：类型是 `IDataTableRuntime`
 - 每个模块自己的 `Name`
 
 ## 9. Local EventBus Pattern

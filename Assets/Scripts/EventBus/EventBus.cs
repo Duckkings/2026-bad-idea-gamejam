@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 
 /*
@@ -171,7 +172,7 @@ public class EventBus : MonoBehaviour
     /// Init() 会读取标签和事件表，应用过滤规则，并填充内部查找结构。
     /// 再次调用此方法将不起作用。
     /// </summary>
-    /// <param name="dbRuntime">提供 GetSchema() 的运行时表加载器，应为通过 DataEntityRuntimeLoader.Initialize() 初始化的对象。</param>
+    /// <param name="dbRuntime">提供 GetSchema() 的运行时表接口。其底层数据源应已先完成 DataEntityRuntimeLoader.Initialize()。</param>
     public void Init(IDataTableRuntime dbRuntime)
     {
         if (_dbRuntime != null)
@@ -227,7 +228,7 @@ public class EventBus : MonoBehaviour
             Debug.Log($"[EventBus] Loading tags from template '{tagTemplate}' for bus '{name}'.");
         }
 
-        TableSchema schema;
+        EventBusTableSchema schema;
         try
         {
             schema = _dbRuntime.GetSchema(tagTemplate);
@@ -278,7 +279,7 @@ public class EventBus : MonoBehaviour
             Debug.Log($"[EventBus] Loading events from template '{eventTemplate}' for bus '{name}'.");
         }
 
-        TableSchema schema;
+        EventBusTableSchema schema;
         try
         {
             schema = _dbRuntime.GetSchema(eventTemplate);
@@ -596,7 +597,8 @@ public class EventBus : MonoBehaviour
             if (_tagSubs.TryGetValue(t, out var tagList))
             {
                 var tagArray = tagList.ToArray();
-                foreach (var sub in tagArray)\n+                {
+                foreach (var sub in tagArray)
+                {
                     if (!sub.isActive) continue;
                     if (sub.callback is Action<Envelope> a)
                     {
@@ -813,29 +815,29 @@ public interface IDataTableRuntime
 {
     /// <summary>
     /// 获取指定模板的表结构，如果模板不存在则返回 null。
-    /// 应当在其他地方调用 DataEntityRuntimeLoader.Initialize() 来填充表结构，然后再调用 EventBus.Init()。
+    /// 应当先初始化底层数据源（例如调用 DataEntityRuntimeLoader.Initialize()），再通过适配后的接口调用 EventBus.Init()。
     /// </summary>
     /// <param name="templateName">要加载的模板名称。</param>
-    TableSchema GetSchema(string templateName);
+    EventBusTableSchema GetSchema(string templateName);
 }
 
 /// <summary>
 /// 表示数据表的结构，实例以实例名称为键。详细信息请参阅 UnityJsonDataEditor 文档。
 /// </summary>
-public class TableSchema
+public class EventBusTableSchema
 {
-    public Dictionary<string, TableInstance> instances;
+    public Dictionary<string, EventBusTableInstance> instances;
 }
 
 /// <summary>
 /// 表示表中的一行，提供类型化的列访问器。
 /// EventBus 仅使用 GetString()，如有需要可扩展其他访问器。
 /// </summary>
-public class TableInstance
+public class EventBusTableInstance
 {
     private readonly Dictionary<string, object> _fields;
 
-    public TableInstance(Dictionary<string, object> fields)
+    public EventBusTableInstance(Dictionary<string, object> fields)
     {
         _fields = fields;
     }
@@ -846,10 +848,103 @@ public class TableInstance
     /// </summary>
     public string GetString(string columnName, string defaultValue)
     {
-        if (_fields != null && _fields.TryGetValue(columnName, out var val))
+        if (TryGetFieldValue(columnName, out var val) && val != null)
         {
             if (val is string s) return s;
+            return val.ToString();
         }
         return defaultValue;
+    }
+
+    public int GetInt(string columnName, int defaultValue)
+    {
+        if (!TryGetFieldValue(columnName, out var val) || val == null)
+        {
+            return defaultValue;
+        }
+
+        switch (val)
+        {
+            case int i:
+                return i;
+            case long l when l >= int.MinValue && l <= int.MaxValue:
+                return (int)l;
+            case float f:
+                return (int)f;
+            case double d:
+                return (int)d;
+            case decimal m:
+                return (int)m;
+            case string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed):
+                return parsed;
+            case IConvertible convertible:
+                try
+                {
+                    return Convert.ToInt32(convertible, CultureInfo.InvariantCulture);
+                }
+                catch
+                {
+                    return defaultValue;
+                }
+            default:
+                return defaultValue;
+        }
+    }
+
+    private bool TryGetFieldValue(string columnName, out object value)
+    {
+        value = null;
+        if (_fields == null || string.IsNullOrEmpty(columnName))
+        {
+            return false;
+        }
+
+        if (_fields.TryGetValue(columnName, out value))
+        {
+            return true;
+        }
+
+        if (_fields.TryGetValue("payload", out var payloadObj) && payloadObj is IDictionary<string, object> payload)
+        {
+            return payload.TryGetValue(columnName, out value);
+        }
+
+        return false;
+    }
+}
+
+public sealed class DataEntityRuntimeAdapter : IDataTableRuntime
+{
+    public EventBusTableSchema GetSchema(string templateName)
+    {
+        var sourceSchema = DataEntityRuntimeLoader.GetSchema(templateName);
+        if (sourceSchema == null)
+        {
+            return null;
+        }
+
+        return new EventBusTableSchema
+        {
+            instances = ConvertInstances(sourceSchema.instances)
+        };
+    }
+
+    private static Dictionary<string, EventBusTableInstance> ConvertInstances(Dictionary<string, object> sourceInstances)
+    {
+        var result = new Dictionary<string, EventBusTableInstance>();
+        if (sourceInstances == null)
+        {
+            return result;
+        }
+
+        foreach (var kvp in sourceInstances)
+        {
+            if (kvp.Value is Dictionary<string, object> fields)
+            {
+                result[kvp.Key] = new EventBusTableInstance(fields);
+            }
+        }
+
+        return result;
     }
 }
