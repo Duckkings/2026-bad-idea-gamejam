@@ -1,0 +1,17 @@
+model = "gpt-5.3-codex"
+model_reasoning_effort = "xhigh"
+
+[projects."\\\\?\\C:\\Project\\gptroleplayweb"]
+trust_level = "trusted"
+
+[projects."\\\\?\\C:\\unity\\project\\2026badideagamejam"]
+trust_level = "trusted"
+
+[windows]
+sandbox = "elevated"
+
+[features]
+rmcp_client = true
+
+[mcp_servers.unityMCP]
+url = "http://127.0.0.1:8080/mcp"
